@@ -4,19 +4,19 @@ on:
   workflow_dispatch:
     inputs:
       core_ref:
-        description: UniXNU core branch or commit (empty matches this branch if present, else main)
+        description: UniXNU core commit used for the unixnu dual-boot patch
         type: string
-        default: ""
+        default: "6a8a3639b16b2bae452034e3701b03d8d9a4b111"
       page_size:
         description: CPU page size (16k default 16K/4K hybrid; 4k optional)
         type: choice
         options: ["16k", "4k"]
         default: "16k"
       ram:
-        description: UEFI RAM memory-map target (all builds boot-8gb.img, boot-12gb.img and boot-16gb.img)
+        description: UEFI RAM memory-map target (sheng is 12 GB; all builds 8/12/16 GB)
         type: choice
         options: ["all", "8gb", "12gb", "16gb"]
-        default: "all"
+        default: "12gb"
       root_storage:
         description: Build the userdata root image
         type: boolean
@@ -113,6 +113,11 @@ jobs:
           ref: 5ab39e04dc2a06476681588376efde1631f2bb33
           path: uefi-sheng
           submodules: false
+      - name: Apply unixnu dual-boot patches
+        run: |
+          git -C UniXNU apply "$GITHUB_WORKSPACE/device/patches/dualboot/core-target-partition.patch"
+          git -C device/drivers/ShengUfs apply "$GITHUB_WORKSPACE/device/patches/dualboot/sheng-ufs-target-partition.patch"
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
@@ -265,9 +270,15 @@ jobs:
           mkdir -p artifacts
           cp "$WORK_DIR"/boot/boot*.img "$WORK_DIR/payload/payload.img" "$WORK_DIR/kernel/kernel.macho" "$WORK_DIR/package.manifest.json" artifacts/
           [ -f "$WORK_DIR/runtime/data.dbr" ] && cp "$WORK_DIR/runtime/data.dbr" artifacts/
-          if [ "$BUILD_ROOT_STORAGE" = true ] && [ -f "$WORK_DIR/userdata/userdata-root.img" ]; then
-            cp "$WORK_DIR/userdata/userdata-root.json" artifacts/
-            zstd -T0 -3 --sparse "$WORK_DIR/userdata/userdata-root.img" -o artifacts/userdata-root.img.zst
+          if [ "$BUILD_ROOT_STORAGE" = true ]; then
+            for stem in unixnu-root userdata-root; do
+              if [ -f "$WORK_DIR/userdata/$stem.img" ]; then
+                echo "Root image: $stem"
+                cp "$WORK_DIR/userdata/$stem.json" artifacts/
+                zstd -T0 -3 --sparse "$WORK_DIR/userdata/$stem.img" -o "artifacts/$stem.img.zst"
+                break
+              fi
+            done
           fi
 
       - uses: actions/upload-artifact@v4
