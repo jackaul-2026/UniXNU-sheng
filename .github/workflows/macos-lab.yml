@@ -47,7 +47,9 @@ jobs:
 
   images:
     if: ${{ !inputs.export_build_inputs }}
-    runs-on: macos-26
+    # GitHub's macos-26 hosted pool repeatedly failed to allocate runners in Dec 2026.
+    # macos-15 provides Xcode 26.3, which the Xcode selection step below accepts as fallback.
+    runs-on: macos-15
     timeout-minutes: 360
     env:
       UNIXNU_IPSW_JOBS: 16
